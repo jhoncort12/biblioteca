@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biblioteca · Sistema de gestión</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<section id="login" hidden>
+  <form id="lf" class="lbox" autocomplete="off">
+    <h1>Gestión bibliotecaria</h1>
+    <p class="muted">Inicie sesión para continuar</p>
+    <label>Usuario<input id="lu" required></label>
+    <label>Contraseña<input id="lp" type="password" required></label>
+    <p id="le" class="err"></p>
+    <button class="btn pri wide">Ingresar</button>
+    <p class="muted small">Cuentas de prueba: <b>admin / admin123</b> · <b>personal / personal123</b><br>Autenticación simulada solo para el prototipo, no es un mecanismo de seguridad real.</p>
+  </form>
+</section>
+<div id="app" hidden>
+  <aside id="side"><div class="brand">Biblioteca</div><nav id="nav"></nav></aside>
+  <div class="content">
+    <header class="top"><button class="btn menu" data-a="menu">☰</button><span class="sp"></span><div id="who"></div><button class="btn" data-a="out">Cerrar sesión</button></header>
+    <main id="main"></main>
+  </div>
+</div>
+<div id="modal"></div>
+<div id="toasts"></div>
+<script src="app.js"></script>
+</body>
+</html>
