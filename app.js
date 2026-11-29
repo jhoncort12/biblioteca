@@ -83,6 +83,9 @@ function mount(title, btnHtml, filters, fn) {
     draw = fn; refresh();
 }
 document.addEventListener('input', e => { if (e.target.matches('.flt')) refresh(); });
+document.addEventListener('change', e => {
+    if (e.target.matches('.flt')) refresh();
+});
 const NAV = [['dash', 'Dashboard', 'admin staff'], ['readers', 'Lectores', 'admin staff'], ['books', 'Libros', 'admin staff'], ['inv', 'Inventario y ejemplares', 'admin staff'],
 ['loans', 'Préstamos y devoluciones', 'admin staff'], ['rep', 'Reportes', 'admin staff'], ['cfg', 'Configuración', 'admin'], ['users', 'Cuentas del personal', 'admin']];
 const V = {}, A = {};
@@ -96,9 +99,42 @@ V.dash = () => {
 
 /* Lectores */
 const RF = [{ n: 'name', l: 'Nombre completo', req: 1 }, { n: 'doc', l: 'Documento', req: 1 }, { n: 'tel', l: 'Teléfono', req: 1 }, { n: 'mail', l: 'Correo electrónico', t: 'email', req: 1 }];
-V.readers = () => mount('Lectores', '<button class="btn pri" data-a="newReader">Nuevo lector</button>', '<input id="q" class="flt" placeholder="Buscar por nombre o documento">',
-    () => table(['Nombre', 'Documento', 'Teléfono', 'Correo', 'Estado', ''], db.readers.filter(r => (r.name + ' ' + r.doc).toLowerCase().includes(fv('q')))
-        .map(r => [esc(r.name), esc(r.doc), esc(r.tel), esc(r.mail), tag(r.active ? 'Activo' : 'Inactivo'), btn('editReader', r.id, 'Editar') + btn('togReader', r.id, r.active ? 'Desactivar' : 'Activar') + btn('delReader', r.id, 'Eliminar', 'dng')])));
+V.readers = () => mount(
+    'Lectores',
+    '<button class="btn pri" data-a="newReader">Nuevo lector</button>',
+    `<input id="q" class="flt" placeholder="Buscar por nombre, documento, teléfono o correo">
+     <select id="status" class="flt">
+        <option value="">Todos los estados</option>
+        <option value="active">Activos</option>
+        <option value="inactive">Inactivos</option>
+     </select>`,
+    () => table(
+        ['Nombre', 'Documento', 'Teléfono', 'Correo', 'Estado', ''],
+        db.readers.filter(r => {
+            const search = (
+                r.name + ' ' +
+                r.doc + ' ' +
+                r.tel + ' ' +
+                r.mail
+            ).toLowerCase().includes(fv('q'));
+
+            const status = !fv('status') ||
+                (fv('status') === 'active' && r.active) ||
+                (fv('status') === 'inactive' && !r.active);
+
+            return search && status;
+        }).map(r => [
+            esc(r.name),
+            esc(r.doc),
+            esc(r.tel),
+            esc(r.mail),
+            tag(r.active ? 'Activo' : 'Inactivo'),
+            btn('editReader', r.id, 'Editar') +
+            btn('togReader', r.id, r.active ? 'Desactivar' : 'Activar') +
+            btn('delReader', r.id, 'Eliminar', 'dng')
+        ])
+    )
+);
 const readerSave = id => d => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.mail)) return 'El correo electrónico no tiene un formato válido.';
     if (db.readers.some(r => r.doc === d.doc && r.id != id)) return 'Ya existe un lector con ese documento.';
@@ -124,10 +160,43 @@ A.delReader = id => {
 
 /* Libros */
 const BF = [{ n: 'title', l: 'Título', req: 1 }, { n: 'author', l: 'Autor', req: 1 }, { n: 'isbn', l: 'ISBN (opcional)' }, { n: 'pub', l: 'Editorial' }, { n: 'cat', l: 'Categoría', req: 1 }];
-V.books = () => mount('Libros', '<button class="btn pri" data-a="newBook">Nuevo libro</button>', '<input id="q" class="flt" placeholder="Buscar por título, autor o ISBN">',
-    () => table(['Título', 'Autor', 'ISBN', 'Editorial', 'Categoría', 'Ejemplares', ''], db.books.filter(b => (b.title + b.author + b.isbn).toLowerCase().includes(fv('q')))
-        .map(b => [esc(b.title), esc(b.author), esc(b.isbn), esc(b.pub), esc(b.cat), db.copies.filter(c => c.book == b.id).length,
-        btn('editBook', b.id, 'Editar') + btn('copiesOf', b.id, 'Ver ejemplares') + btn('addCopies', b.id, '+ Ejemplares') + btn('delBook', b.id, 'Eliminar', 'dng')])));
+V.books = () => {
+    const categories = [...new Set(db.books.map(b => b.cat).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, 'es'));
+
+    mount(
+        'Libros',
+        '<button class="btn pri" data-a="newBook">Nuevo libro</button>',
+        `<input id="q" class="flt" placeholder="Buscar por título, autor o ISBN">
+         <select id="cat" class="flt">
+            <option value="">Todas las categorías</option>
+            ${categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
+         </select>`,
+        () => table(
+            ['Título', 'Autor', 'ISBN', 'Editorial', 'Categoría', 'Ejemplares', ''],
+            db.books.filter(b => {
+                const search = (b.title + ' ' + b.author + ' ' + b.isbn)
+                    .toLowerCase().includes(fv('q'));
+
+                const category = !fv('cat') ||
+                    b.cat.toLowerCase() === fv('cat');
+
+                return search && category;
+            }).map(b => [
+                esc(b.title),
+                esc(b.author),
+                esc(b.isbn),
+                esc(b.pub),
+                esc(b.cat),
+                db.copies.filter(c => c.book == b.id).length,
+                btn('editBook', b.id, 'Editar') +
+                btn('copiesOf', b.id, 'Ver ejemplares') +
+                btn('addCopies', b.id, '+ Ejemplares') +
+                btn('delBook', b.id, 'Eliminar', 'dng')
+            ])
+        )
+    );
+};
 const bookSave = id => d => {
     d.isbn = d.isbn.replace(/[\s-]/g, '');
     if (d.isbn && db.books.some(b => b.isbn == d.isbn && b.id != id)) return 'Ya existe un libro con ese ISBN.';
