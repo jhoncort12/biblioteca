@@ -95,7 +95,7 @@
 - La sección solamente está disponible para el rol administrador.
 
 **Responsable:** Ximena Diaz.  
-**Estado:** Pendiente.
+**Estado:** Implementada.
 
 ---
 
@@ -114,7 +114,7 @@
 - Los conteos coinciden con los registros del inventario.
 
 **Responsable:** Ximena Diaz.  
-**Estado:** Pendiente.
+**Estado:** Implementada.
 
 ---
 
@@ -122,7 +122,7 @@
 
 | Integrante | Historias asignadas |
 |---|---|
-| Integrante 1 | HU-01 y HU-02 |
-| Integrante 2 | HU-03 y HU-04 |
-| Integrante 3 | HU-05 y HU-06 |
+| Jhon Cortes | HU-01 y HU-02 |
+| Tatiana Mora | HU-03 y HU-04 |
+| Ximena Diaz | HU-05 y HU-06 |
 

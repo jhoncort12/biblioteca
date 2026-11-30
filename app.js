@@ -86,8 +86,17 @@ document.addEventListener('input', e => { if (e.target.matches('.flt')) refresh(
 document.addEventListener('change', e => {
     if (e.target.matches('.flt')) refresh();
 });
-const NAV = [['dash', 'Dashboard', 'admin staff'], ['readers', 'Lectores', 'admin staff'], ['books', 'Libros', 'admin staff'], ['inv', 'Inventario y ejemplares', 'admin staff'],
-['loans', 'Préstamos y devoluciones', 'admin staff'], ['rep', 'Reportes', 'admin staff'], ['cfg', 'Configuración', 'admin'], ['users', 'Cuentas del personal', 'admin']];
+const NAV = [
+  ['dash', 'Dashboard', 'admin staff'],
+  ['readers', 'Lectores', 'admin staff'],
+  ['books', 'Libros', 'admin staff'],
+  ['inv', 'Inventario y ejemplares', 'admin staff'],
+  ['loans', 'Préstamos y devoluciones', 'admin staff'],
+  ['rep', 'Reportes', 'admin staff'],
+  ['activity', 'Historial de actividad', 'admin'],
+  ['cfg', 'Configuración', 'admin'],
+  ['users', 'Cuentas del personal', 'admin']
+]; ['rep', 'Reportes', 'admin staff'], ['cfg', 'Configuración', 'admin'], ['users', 'Cuentas del personal', 'admin']];
 const V = {}, A = {};
 
 /* Dashboard */
@@ -160,43 +169,53 @@ A.delReader = id => {
 
 /* Libros */
 const BF = [{ n: 'title', l: 'Título', req: 1 }, { n: 'author', l: 'Autor', req: 1 }, { n: 'isbn', l: 'ISBN (opcional)' }, { n: 'pub', l: 'Editorial' }, { n: 'cat', l: 'Categoría', req: 1 }];
-V.books = () => {
-    const categories = [...new Set(db.books.map(b => b.cat).filter(Boolean))]
-        .sort((a, b) => a.localeCompare(b, 'es'));
+V.books = () => mount(
+    'Libros',
+    '<button class="btn pri" data-a="newBook">Nuevo libro</button>',
+    '<input id="q" class="flt" placeholder="Buscar por título, autor o ISBN">',
+    () => table(
+        [
+            'Título',
+            'Autor',
+            'ISBN',
+            'Editorial',
+            'Categoría',
+            'Total',
+            'Disponibles',
+            'Prestados',
+            'Extraviados',
+            ''
+        ],
+        db.books
+            .filter(b =>
+                (b.title + b.author + b.isbn)
+                    .toLowerCase()
+                    .includes(fv('q'))
+            )
+            .map(b => {
+                const copies = db.copies.filter(c => c.book == b.id);
 
-    mount(
-        'Libros',
-        '<button class="btn pri" data-a="newBook">Nuevo libro</button>',
-        `<input id="q" class="flt" placeholder="Buscar por título, autor o ISBN">
-         <select id="cat" class="flt">
-            <option value="">Todas las categorías</option>
-            ${categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
-         </select>`,
-        () => table(
-            ['Título', 'Autor', 'ISBN', 'Editorial', 'Categoría', 'Ejemplares', ''],
-            db.books.filter(b => {
-                const search = (b.title + ' ' + b.author + ' ' + b.isbn)
-                    .toLowerCase().includes(fv('q'));
+                const count = state =>
+                    copies.filter(c => c.state === state).length;
 
-                const category = !fv('cat') ||
-                    b.cat.toLowerCase() === fv('cat');
-
-                return search && category;
-            }).map(b => [
-                esc(b.title),
-                esc(b.author),
-                esc(b.isbn),
-                esc(b.pub),
-                esc(b.cat),
-                db.copies.filter(c => c.book == b.id).length,
-                btn('editBook', b.id, 'Editar') +
-                btn('copiesOf', b.id, 'Ver ejemplares') +
-                btn('addCopies', b.id, '+ Ejemplares') +
-                btn('delBook', b.id, 'Eliminar', 'dng')
-            ])
-        )
-    );
-};
+                return [
+                    esc(b.title),
+                    esc(b.author),
+                    esc(b.isbn),
+                    esc(b.pub),
+                    esc(b.cat),
+                    copies.length,
+                    count('disponible'),
+                    count('prestado'),
+                    count('extraviado'),
+                    btn('editBook', b.id, 'Editar') +
+                    btn('copiesOf', b.id, 'Ver ejemplares') +
+                    btn('addCopies', b.id, '+ Ejemplares') +
+                    btn('delBook', b.id, 'Eliminar', 'dng')
+                ];
+            })
+    )
+);
 const bookSave = id => d => {
     d.isbn = d.isbn.replace(/[\s-]/g, '');
     if (d.isbn && db.books.some(b => b.isbn == d.isbn && b.id != id)) return 'Ya existe un libro con ese ISBN.';
@@ -364,7 +383,48 @@ A.exportReport = () => {
 
     toast('Reporte exportado correctamente.');
 };
+V.activity = () => {
+    const users = [...new Set(db.log.map(l => l.u))];
 
+    const options = users.map(u =>
+        <option value="${esc(u)}">${esc(u)}</option>
+    ).join('');
+
+    mount(
+        'Historial de actividad',
+        '',
+        `
+        <input
+            id="aq"
+            class="flt"
+            placeholder="Buscar por operación"
+        >
+
+        <select id="au" class="flt">
+            <option value="">Todos los usuarios</option>
+            ${options}
+        </select>
+        `,
+        () => {
+            const q = fv('aq');
+            const user = $('#au').value;
+
+            const records = db.log.filter(l =>
+                (!user || l.u === user) &&
+                (!q || l.m.toLowerCase().includes(q))
+            );
+
+            return table(
+                ['Fecha', 'Usuario', 'Operación'],
+                records.map(l => [
+                    esc(l.t),
+                    esc(l.u),
+                    esc(l.m)
+                ])
+            );
+        }
+    );
+};
 /* Configuración (solo administrador) */
 V.cfg = () => { $('#main').innerHTML = `<div class="head"><h2>Configuración de préstamos</h2></div><div class="card pad"><label>Duración del préstamo (días)<input id="cd" type="number" min="1" value="${db.cfg.days}"></label><label>Máximo de ejemplares prestados por lector<input id="cm" type="number" min="1" value="${db.cfg.max}"></label><p class="muted small">Los cambios aplican solo a los préstamos nuevos.</p><button class="btn pri" data-a="saveCfg">Guardar configuración</button></div>`; };
 A.saveCfg = () => {
