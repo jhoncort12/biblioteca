@@ -238,7 +238,19 @@ A.delCopy = id => {
 V.loans = () => mount('Préstamos y devoluciones', '<button class="btn pri" data-a="newLoan">Nuevo préstamo</button>',
     `<input id="q" class="flt" placeholder="Buscar por código, lector o libro"><select id="st" class="flt"><option value="">Todos</option><option value="activo">Activos</option><option value="vencido">Vencidos</option><option value="devuelto">Devueltos</option></select>`,
     () => table(['Código', 'Lector', 'Libro / ejemplar', 'Préstamo', 'Límite', 'Estado', ''], db.loans.filter(l => `${l.id} ${rn(l)} ${ttl(l.copy)}`.toLowerCase().includes(fv('q')) && (!fv('st') || ls(l).toLowerCase() == fv('st')))
-        .map(l => [l.id, esc(rn(l)), `${esc(ttl(l.copy))} (${l.copy})`, l.date, l.due, tag(ls(l)), btn('seeLoan', l.id, 'Ver') + (l.returned ? '' : btn('ret', l.id, 'Devolver'))])));
+        .map(l => [
+    l.id,
+    esc(rn(l)),
+    ${esc(ttl(l.copy))} (${l.copy}),
+    l.date,
+    l.due,
+    tag(ls(l)),
+    btn('seeLoan', l.id, 'Ver') +
+    (!l.returned ? btn('ret', l.id, 'Devolver') : '') +
+    (!l.returned && ls(l) === 'Activo' && !l.renewed
+        ? btn('renewLoan', l.id, 'Renovar')
+        : '')
+])));
 A.seeLoan = id => {
     const l = by(db.loans, 'id', id), r = reader(l.reader);
     openModal(`Préstamo ${l.id}`, `<dl><dt>Lector</dt><dd>${esc(rn(l))} (${esc(r ? r.doc : l.rdoc)})</dd><dt>Libro</dt><dd>${esc(ttl(l.copy))}</dd><dt>Ejemplar</dt><dd>${l.copy} · ${copy(l.copy)?.state}</dd><dt>Fecha de préstamo</dt><dd>${l.date}</dd><dt>Fecha límite</dt><dd>${l.due}</dd><dt>Devolución</dt><dd>${l.returned || '—'}</dd><dt>Estado</dt><dd>${tag(ls(l))}</dd></dl><div class="acts"><button class="btn" data-close>Cerrar</button></div>`);
@@ -262,6 +274,34 @@ A.ret = id => confirmBox(`¿Registrar la devolución del préstamo ${id}?`, () =
     log(`Devolución del préstamo ${id}`); done('Devolución registrada.');
 });
 
+A.renewLoan = id => {
+    const l = by(db.loans, 'id', id);
+
+    if (!l || l.returned) {
+        return toast('El préstamo ya fue devuelto o no existe.', 'err');
+    }
+
+    if (ls(l) !== 'Activo') {
+        return toast('No se pueden renovar préstamos vencidos.', 'err');
+    }
+
+    if (l.renewed) {
+        return toast('Este préstamo ya fue renovado.', 'warn');
+    }
+
+    confirmBox(
+        ¿Renovar el préstamo ${id} por ${db.cfg.days} días adicionales?,
+        () => {
+            l.due = addDays(l.due, db.cfg.days);
+            l.renewed = true;
+
+            log(Renovación del préstamo ${id});
+
+            done(Préstamo renovado. Nueva fecha límite: ${l.due}.);
+        }
+    );
+};
+
 /* Reportes (tablas calculadas desde los mismos datos) */
 const LH = ['Código', 'Lector', 'Libro / ejemplar', 'Préstamo', 'Límite', 'Devolución', 'Estado'];
 const lr = l => [l.id, esc(rn(l)), `${esc(ttl(l.copy))} (${l.copy})`, l.date, l.due, l.returned || '—', tag(ls(l))];
@@ -272,7 +312,58 @@ const REP = [
     ['Préstamos activos', LH, () => db.loans.filter(l => !l.returned).map(lr)],
     ['Préstamos vencidos', LH, () => db.loans.filter(l => ls(l) == 'Vencido').map(lr)],
     ['Historial de devoluciones', LH, () => db.loans.filter(l => l.returned).map(lr)]];
-V.rep = () => mount('Reportes', '', `<select id="rp" class="flt">${REP.map((r, i) => `<option value="${i}">${r[0]}</option>`).join('')}</select>`, () => { const r = REP[+$('#rp').value || 0]; return table(r[1], r[2]()); });
+V.rep = () => mount(
+    'Reportes',
+    '<button class="btn pri" data-a="exportReport">Exportar CSV</button>',
+    `<select id="rp" class="flt">${REP.map((r, i) =>
+        <option value="${i}">${r[0]}</option>
+    ).join('')}</select>`,
+    () => {
+        const r = REP[+$('#rp').value || 0];
+        return table(r[1], r[2]());
+    }
+);
+A.exportReport = () => {
+    const r = REP[+$('#rp').value || 0];
+    const headers = r[1];
+    const rows = r[2]();
+
+    const clean = value => {
+        const div = document.createElement('div');
+        div.innerHTML = String(value ?? '');
+
+        return div.textContent.trim();
+    };
+
+    const csvCell = value =>
+        "${clean(value).replace(/"/g, '""')}";
+
+    const content = [
+        headers.map(csvCell).join(';'),
+        ...rows.map(row => row.map(csvCell).join(';'))
+    ].join('\r\n');
+
+    const blob = new Blob(
+        ['\uFEFF' + content],
+        { type: 'text/csv;charset=utf-8;' }
+    );
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+
+    link.href = url;
+    link.download = r[0]
+        .toLowerCase()
+        .replace(/\s+/g, '_') + '.csv';
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    URL.revokeObjectURL(url);
+
+    toast('Reporte exportado correctamente.');
+};
 
 /* Configuración (solo administrador) */
 V.cfg = () => { $('#main').innerHTML = `<div class="head"><h2>Configuración de préstamos</h2></div><div class="card pad"><label>Duración del préstamo (días)<input id="cd" type="number" min="1" value="${db.cfg.days}"></label><label>Máximo de ejemplares prestados por lector<input id="cm" type="number" min="1" value="${db.cfg.max}"></label><p class="muted small">Los cambios aplican solo a los préstamos nuevos.</p><button class="btn pri" data-a="saveCfg">Guardar configuración</button></div>`; };

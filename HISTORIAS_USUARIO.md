@@ -59,7 +59,7 @@
 - La renovación queda registrada en el historial de actividad.
 
 **Responsable:** Tatiana Mora.  
-**Estado:** Pendiente.
+**Estado:** implementada.
 
 ---
 
@@ -77,7 +77,7 @@
 - La exportación funciona con los diferentes reportes disponibles.
 
 **Responsable:** Tatiana Mora.  
-**Estado:** Pendiente.
+**Estado:** implementada.
 
 ---
 
